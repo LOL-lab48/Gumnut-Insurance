@@ -1,0 +1,626 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}[hidden]{display:none!important}</style></head><body><title>Gumnut Insurance</title>
+<meta name="claude:search" content="A playable schoolyard arcade tycoon game. Collect gumnut premiums from toy cars on a chalk track, repair crashes before customers lose patience, buy upgrades and grow a mountain of gumnuts without going bankrupt.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* one bright daytime look: HUD, playground canvas, repair bar, sign-up and upgrade shelf */
+:root{--sky:#cdeccf;--ink:#24382f;--paper:#fffdf2;--leaf:#2f7d5b;--sun:#ffc83d;--red:#d93a2b;--nut:#8a5a32;color-scheme:light}
+*{box-sizing:border-box}
+body{background:var(--sky);color:var(--ink);font-family:ui-rounded,"SF Pro Rounded","Nunito","Trebuchet MS",system-ui,sans-serif;font-size:15px}
+.wrap{max-width:1060px;margin:0 auto;padding-block:10px 24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+h1{font-size:22px;margin:0 auto 0 0;letter-spacing:-.01em}
+.pill{background:var(--paper);border:2px solid var(--ink);border-radius:99px;padding:4px 12px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+button{font:inherit;font-weight:800;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:12px;padding:7px 12px;cursor:pointer;box-shadow:0 3px 0 var(--ink);touch-action:manipulation}
+button:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible{outline:3px solid #1668d6;outline-offset:2px}
+.stage{position:relative;margin:0 auto;width:100%}
+canvas{display:block;width:100%;height:auto;border:3px solid var(--ink);border-radius:18px;background:#b9c4bb;touch-action:manipulation;cursor:pointer}
+.bubble{position:absolute;left:3%;bottom:17%;max-width:min(360px,80%);background:#fff;border:3px solid var(--ink);border-radius:22px;padding:12px 16px;font-weight:800;font-family:"Chalkboard SE","Comic Sans MS","Comic Neue",ui-rounded,system-ui,sans-serif;box-shadow:5px 5px 0 #0003;pointer-events:none;animation:pop .35s cubic-bezier(.3,1.6,.5,1);z-index:3}
+.bubble::after{content:"";position:absolute;left:34px;bottom:-14px;width:22px;height:22px;background:#fff;border-right:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(45deg)}
+.bubble.big{font-size:20px;max-width:min(460px,92%);background:#fff3b0}
+.bubble.big::after{background:#fff3b0}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+.alarm{position:absolute;left:0;right:0;top:0;background:var(--red);color:#fff;text-align:center;font-weight:900;padding:8px 10px;border-radius:15px 15px 0 0;animation:flash .45s steps(2) infinite;z-index:2;pointer-events:none}
+@keyframes flash{50%{background:#8f1d12}}
+.bar{display:flex;gap:10px;flex-wrap:wrap}
+#fix{flex:1 1 260px;font-size:18px;background:var(--sun);min-height:56px}
+#fix.hot{background:var(--red);color:#fff}
+.kid{flex:1 1 300px;display:flex;align-items:center;gap:8px;background:var(--paper);border:2px dashed var(--ink);border-radius:12px;padding:6px 10px;min-width:0;min-height:56px}
+.kid span{flex:1;min-width:0}
+.shop{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.shop button{text-align:left;display:flex;flex-direction:column;gap:2px}
+.shop small{font-weight:600}
+.fleet{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.fleet div{display:flex;align-items:center;gap:8px;background:var(--paper);border:2px solid var(--ink);border-radius:12px;padding:6px 10px}
+.fleet i{width:14px;height:22px;border-radius:5px;border:2px solid var(--ink);flex:none}
+.fleet span{flex:1;min-width:0}.fleet small{display:block}
+.fleet .bad{background:#ffd9d2}
+.card .ans{background:var(--paper);font-size:15px;text-align:left}
+h3{margin:4px 0 0;font-size:16px}
+.trophies{display:flex;flex-wrap:wrap;gap:8px}
+.trophies .pill{font-size:13px;opacity:.55;white-space:normal}
+.trophies .pill.got{opacity:1;background:var(--sun)}
+.overlay{position:fixed;inset:0;background:#163026cc;display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.card{background:var(--paper);border:3px solid var(--ink);border-radius:20px;padding:20px 22px;max-width:460px;max-height:100%;overflow:auto;box-shadow:0 8px 0 #0004}
+.card h2{margin:0 0 8px;font-size:24px}
+.card li{margin-bottom:5px}
+.card button{background:var(--sun);font-size:18px;width:100%;margin-top:8px}
+@media (max-width:520px){h1{flex:1 0 100%}header{gap:6px}header .pill,header button{font-size:13px;padding:4px 8px}.bubble{font-size:13px}.bubble.big{font-size:16px}}
+@media (prefers-reduced-motion:reduce){.alarm,.bubble{animation:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Gumnut Insurance</h1>
+    <span class="pill" id="bal" aria-live="polite">40 gumnuts</span>
+    <span class="pill" id="cars"></span>
+    <span class="pill" id="map"></span>
+    <span class="pill" id="hype">Hype 0</span>
+    <button id="new">New game</button>
+    <button id="pause">Pause</button>
+    <button id="mute" aria-pressed="false">Sound on</button>
+  </header>
+  <div class="stage" id="stage">
+    <canvas id="c" role="img" aria-label="Playground track with toy cars, your repair booth and your mountain of gumnuts"></canvas>
+    <div class="alarm" id="alarm" hidden></div>
+    <div class="bubble" id="bubble" hidden></div>
+  </div>
+  <div class="bar">
+    <button id="fix" disabled>All cars rolling</button>
+    <div class="kid"><span id="kidText">Waiting for a kid to walk up…</span><button id="yes" hidden>Insure</button><button id="no" hidden aria-label="Send this kid away">No thanks</button></div>
+  </div>
+  <div class="shop" id="shop"></div>
+  <h3>Your customers</h3>
+  <div class="fleet" id="fleet"></div>
+  <div class="trophies" id="trophies"></div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
+    <h2 id="ovTitle">Open the booth</h2>
+    <div id="ovBody">
+      <ul>
+        <li>Insured cars pay <b>20 gumnuts</b> every so often. You won't know exactly when.</li>
+        <li><b>Tap a crashed car</b> to fix it: scratch 5, wreck 30, Act of Playground 65. Cars can smash into each other.</li>
+        <li>Leave one too long and you <b>still pay</b>, and the customer leaves.</li>
+        <li>Some drivers crash far more than others. Check <b>Your customers</b> and drop the ones costing you.</li>
+        <li>Fussy kids need convincing: pick the right answer 3 times in a row.</li>
+        <li>Your progress saves on this device.</li>
+      </ul>
+      <p>Keys: <b>Space</b> repair, <b>Y</b> insure, <b>P</b> pause.</p>
+    </div>
+    <button id="go">Start trading</button>
+  </div>
+</div>
+
+<div class="overlay" id="talk" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="talkWho">
+    <h2 id="talkWho"></h2>
+    <p id="talkStep"></p>
+    <p><b id="talkQ"></b></p>
+    <div id="talkA"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const cv=$("c"),g=cv.getContext("2d");
+const PREMIUM=20;
+const payGap=()=>rand(8,12);
+const TIERS={
+  minor:{cost:5,patience:15,label:"Scratch",col:"#ffc83d",causes:["Scraped bumper","Twig jam","Bark in the axle"]},
+  major:{cost:30,patience:14,label:"Wreck",col:"#f4761f",causes:["Flipped over","Hit a tree root","Snapped wheel"]},
+  act:{cost:65,patience:13,label:"ACT OF PLAYGROUND",col:"#d93a2b",causes:["Seagull Swoop","Giant Stick Fall","Sandpit Avalanche"]}
+};
+const MODELS=[["Red Racer","#e23b2e"],["Mini Ute","#2b7de0"],["Turbo Buggy","#f79a1c"],["Police Cruiser","#f4f4f4"],["Lime Rocket","#7ac62f"],["Purple Dragster","#8a4fd0"],["Ice Cream Van","#ff8fc0"],["Fire Truck","#b81d24"],["Taxi","#ffd21f"],["Dune Truck","#19a7a0"]];
+const KIDS=["Matilda","Jai","Priya","Lachie","Zoe","Kai","Ruby","Archie","Mei","Hamish","Aisha","Cooper"];
+const UPG=[
+  {key:"tool",name:"Faster Repair Toolkit",desc:["Repairs take 1.6s","Repairs take 1.1s","Repairs take 0.7s","Repairs take 0.4s"],cost:[60,150,300]},
+  {key:"bill",name:"Playground Billboard",desc:["Kids visit now and then","Kids visit more often","Kids queue up often","Kids can't stay away"],cost:[50,120,250]},
+  {key:"res",name:"Emergency Gumnut Reserve",desc:["Wreck 30, Act 65","Wreck 26, Act 58","Wreck 22, Act 50"],cost:[100,250]}
+];
+const TROPHIES=[[100,"Playground Boss"],[500,"LOL Labs CEO"],[1000,"Future Porsche & Lambo Fund"]];
+const REPAIR=[1.1,.8,.55,.35];
+const MAPS=[
+  {name:"Schoolyard Oval",max:8,at:0,amp:0,n:0,ground:"#b9c4bb",infield:"#d8c99b"},
+  {name:"Gum Tree Squiggle",max:10,at:300,amp:.15,n:4,ground:"#a9cf9a",infield:"#dcc18c"},
+  {name:"Mega Bush Circuit",max:12,at:900,amp:.19,n:6,ground:"#d9a878",infield:"#e8d3a0"}
+];
+const RISK={careful:.5,normal:1,wild:3};
+const HINTS={careful:["drives like a nanna","checks both ways, twice","has never dented anything"],normal:["drives okay, mostly","only crashes on Tuesdays","is pretty average behind the wheel"],wild:["wants to jump the slide","steers with their feet","calls brakes 'optional'"]};
+const save={key:"gumnutSave2"};
+const SAY={
+ minor:["Just a scratch. Good as new!","Twig removed. Very professional.","A bit of spit and polish. Done!","Bumper's back on. Mostly straight.","Five gumnuts well spent.","That's barely a crash, mate.","Bark out, wheels spinning!","Fixed before the bell."],
+ major:["Lucky you didn't have to pay yourself! You only paid me 20 gumnuts to fix a 30-gumnut problem!","Thirty gumnuts of damage, and you paid twenty. You're welcome!","Tree root: nil. Gumnut Insurance: one!","Flipped it back like a pancake!","Imagine paying for that yourself. Couldn't be me.","That wheel was halfway to Perth. Sorted!","Tell your mates who fixed it.","My gumnuts, your smile. Fair deal!","I've seen worse. Not today, but I have."],
+ act:["WHOA! A 65-gumnut disaster—and you only paid 20 gumnuts! Best insurance on the playground!","SIXTY-FIVE gumnuts! You paid twenty! Somebody ring the school newsletter!","Nature tried its best. Gumnut Insurance tried harder!","That seagull owes me money!","They'll be talking about that one at second lunch!","You paid 20, I paid 65. I need a lie down."],
+ lost:["Too slow! They took their car home.","Claim paid, customer gone. Ouch.","They're telling the canteen lady about this.","Off they stomp, with my gumnuts.","That's one less friend at handball."],
+ bump:["BINGLE! Two cars, one spot!","Oi! Watch where you're driving!","Head-on by the chalk line!","That's a two-car pile-up!","He started it! No, she did!","Somebody needs indicators."],
+ drop:["Sorry mate, you crash too much.","Your policy is cancelled. Try walking.","Go and crash on someone else's gumnuts.","I'm a business, not a car wash.","No hard feelings. Some hard bumpers."],
+ join:["Welcome aboard!","Shake on it! No spitting.","Another happy customer.","Signed in crayon. It's official.","You won't regret it. Probably."]
+};
+const TALK=[
+ ["What if I never crash?","Then you've got peace of mind while you race.","Then I've got your gumnuts. Ha!"],
+ ["Twenty gumnuts is heaps!","A wreck is 30. Paying 20 beats that.","Stop being a scrooge."],
+ ["My mum says she can fix it.","Great, but can she get to the sandpit in seconds?","Your mum is rubbish at fixing."],
+ ["How do I know you're legit?","I've got a stall, a sign and happy customers.","Because I said so. Hand them over."],
+ ["What if a seagull gets it?","Covered. Act of Playground is in the deal.","Then run."],
+ ["Can I pay next week?","Cover starts when you pay, so today's best.","Sure, pay whenever, or never."],
+ ["The other kid's cheaper.","I turn up and fix it. Ask around.","The other kid smells."],
+ ["What do you even do?","When your car breaks, I pay and fix it.","Mostly I count gumnuts."],
+ ["My car is really tough.","Tough cars still meet tree roots.","No it isn't. It looks flimsy."],
+ ["What's in it for you?","I earn premiums, and you skip the big bills.","Everything. Nothing for you."],
+ ["I'd rather buy lollies.","Keep lollies safe from a 65-gumnut shock.","Lollies are for babies."],
+ ["Will you actually show up?","I run out the second you crash.","Depends if it's lunchtime."],
+ ["Can I get a refund?","Premiums buy cover, even on quiet days.","Yep! Totally! (No.)"]
+];
+function line(k){let t;do{t=pick(SAY[k])}while(t===line[k]&&SAY[k].length>1);return line[k]=t}
+const rand=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0];
+
+let S,muted=false,running=false,paused=false,W=1000,H=640,T={},booth={},pile={},decor=[];
+
+function reset(){
+  S={bal:40,time:0,cars:[],queue:[],job:null,lv:{tool:0,bill:0,res:0},got:[false,false,false],hype:0,map:0,kid:null,nextKid:4,fixed:0,peak:40,floats:[],bits:[],shown:40,me:{x:booth.x,y:booth.y},bubbleT:0,alarmT:0,over:false,carId:0,talk:null,saveT:0};
+  addCar(MODELS[0],.05,"careful");addCar(MODELS[1],.55,"normal");
+  $("bubble").hidden=$("alarm").hidden=$("talk").hidden=true;
+  refresh();
+}
+function refresh(){layout();renderShop();renderTrophies();renderKid();renderFleet()}
+function addCar(m,pos,risk){
+  const wild=risk==="wild";
+  S.cars.push({id:S.carId++,name:m[0],col:m[1],risk,p:pos??Math.random(),speed:wild?rand(.15,.19):rand(.09,.13),pay:payGap(),crash:null,safe:rand(5,9),lane:rand(-22,22),to:rand(-22,22),crashes:0,claims:0,earned:0,x:0,y:0,a:0});
+}
+function store(){
+  if(!S||S.over||!save.on)return;
+  const d={bal:S.bal,time:S.time,lv:S.lv,got:S.got,hype:S.hype,map:S.map,fixed:S.fixed,peak:S.peak,carId:S.carId,cars:S.cars};
+  try{localStorage.setItem(save.key,JSON.stringify(d))}catch(e){}
+}
+function wipe(){try{localStorage.removeItem(save.key)}catch(e){}}
+function load(){
+  try{
+    const d=JSON.parse(localStorage.getItem(save.key));
+    if(!d||!(d.bal>0)||!Array.isArray(d.cars))return false;
+    Object.assign(S,d);S.shown=d.bal;refresh();return true;
+  }catch(e){return false}
+}
+
+/* ---------- layout ---------- */
+function layout(){
+  const narrow=$("stage").clientWidth<620;
+  W=narrow?760:1360;H=narrow?1120:860;
+  T=narrow?{cx:380,cy:500,rx:305,ry:425}:{cx:700,cy:405,rx:590,ry:335};
+  booth=narrow?{x:110,y:1045}:{x:110,y:790};
+  pile={x:T.cx,y:T.cy+(narrow?150:110),w:narrow?300:520,h:narrow?300:290};
+  $("stage").style.maxWidth=narrow?"100%":Math.max(620,Math.min(1028,(innerHeight-170)*W/H))+"px";
+  const d=Math.min(2,devicePixelRatio||1);
+  cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
+  decor=[];
+  for(let i=0;i<70;i++){
+    const edge=i%4,x=edge<2?rand(0,W):(edge===2?rand(0,45):rand(W-45,W)),y=edge>=2?rand(0,H):(edge===0?rand(0,40):rand(H-40,H));
+    decor.push({x,y,a:rand(0,6.3),s:rand(.7,1.4),leaf:i%3>0,c:pick(["#5f9e6e","#7fb37a","#3f7f62","#a3b86c"])});
+  }
+  if(S){S.me.x=booth.x;S.me.y=booth.y}
+}
+function trackPoint(p,off){
+  const a=p*Math.PI*2,c=Math.cos(a),s=Math.sin(a);
+  const sq=v=>Math.sign(v)*Math.pow(Math.abs(v),.7);
+  const M=MAPS[S?S.map:0],m=1-M.amp*(.5-.5*Math.cos(M.n*a));
+  return{x:T.cx+sq(c)*(T.rx*m+off),y:T.cy+sq(s)*(T.ry*m+off)};
+}
+
+/* ---------- sound ---------- */
+let ac=null;
+function audio(){
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume()}catch(e){}
+}
+function tone(f,dur,type,vol,delay,f2){
+  if(!ac||muted)return;
+  const t=ac.currentTime+(delay||0),o=ac.createOscillator(),v=ac.createGain();
+  o.type=type||"sine";o.frequency.setValueAtTime(f,t);
+  if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  v.gain.setValueAtTime(vol||.1,t);v.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(v).connect(ac.destination);o.start(t);o.stop(t+dur);
+}
+function noise(dur,vol,freq,delay){
+  if(!ac||muted)return;
+  const n=ac.sampleRate*dur|0,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),v=ac.createGain();
+  s.buffer=b;f.type="bandpass";f.frequency.value=freq;v.gain.value=vol;
+  s.connect(f).connect(v).connect(ac.destination);s.start(ac.currentTime+(delay||0));
+}
+const sfx={
+  coin(){tone(1250,.09,"triangle",.12);tone(1870,.16,"triangle",.09,.06)},
+  crash(){noise(.35,.5,700);tone(160,.3,"square",.12,0,45)},
+  siren(){for(let i=0;i<4;i++)tone(520,.38,"sawtooth",.13,i*.4,1040)},
+  ratchet(){for(let i=0;i<5;i++)noise(.035,.45,2600,i*.075)},
+  fixed(){tone(660,.1,"square",.06);tone(990,.14,"square",.06,.09)},
+  chime(){[523,659,784,1047,1319].forEach((f,i)=>tone(f,.5,"sine",.13,i*.1))},
+  lose(){[392,330,262,196].forEach((f,i)=>tone(f,.35,"triangle",.13,i*.2))}
+};
+
+/* ---------- rules ---------- */
+function costOf(tier){
+  if(tier==="minor")return 5;
+  return (tier==="major"?[30,26,22]:[65,58,50])[S.lv.res];
+}
+function float(x,y,text,col){S.floats.push({x,y,text,col,t:1.4})}
+function say(text,big,dur){
+  const b=$("bubble");b.textContent=text;b.className="bubble"+(big?" big":"");
+  b.hidden=true;void b.offsetWidth;b.hidden=false;S.bubbleT=dur;
+}
+function crash(car,forced){
+  const r=Math.random(),tier=forced||(r<.65?"minor":r<.95?"major":"act"),t=TIERS[tier];
+  car.crash={tier,cause:pick(t.causes),left:t.patience*rand(.8,1.2),at:S.time};car.crashes++;
+  sfx.crash();
+  if(tier==="act"){
+    sfx.siren();S.alarmT=3;
+    $("alarm").textContent="🚨 ACT OF PLAYGROUND! "+car.crash.cause+" hit the "+car.name+": "+costOf(tier)+" gumnuts 🚨";
+    $("alarm").hidden=false;
+  }
+  renderFleet();
+}
+function collide(a,b){
+  crash(a);crash(b,"minor");
+  a.crash.cause="Smashed into "+b.name;b.crash.cause="Bingle!";
+  if(a.crash.tier!=="act")say(line("bump"),false,2.5);
+}
+function repair(car){
+  if(!running||paused||S.talk||S.over||!car.crash||S.job?.car===car||S.queue.includes(car))return;
+  audio();S.queue.push(car);
+}
+function urgent(){
+  return S.cars.filter(c=>c.crash&&S.job?.car!==c&&!S.queue.includes(c)).sort((a,b)=>a.crash.at-b.crash.at)[0];
+}
+function settle(car,missed){
+  const tier=car.crash.tier,cost=costOf(tier);
+  S.bal=Math.max(0,S.bal-cost);car.claims+=cost;
+  float(car.x,car.y-30,"−"+cost,"#c32b1d");
+  if(missed){
+    S.cars.splice(S.cars.indexOf(car),1);
+    S.queue=S.queue.filter(c=>c!==car);
+    S.hype=Math.max(0,S.hype-2);
+    say(line("lost")+" ("+car.name+", "+cost+" gumnuts)",false,3);
+  }else{
+    car.crash=null;car.safe=rand(4,7);S.fixed++;sfx.fixed();
+  }
+  renderFleet();
+  if(S.bal<=0){bankrupt(cost);return}
+  if(!missed){
+    say(line(tier),tier==="act",tier==="act"?4:tier==="major"?3:1.6);
+    if(tier==="major"){S.hype+=2;S.nextKid=Math.min(S.nextKid,3)}
+    if(tier==="act"){
+      S.hype+=5;S.nextKid=Math.min(S.nextKid,1.5);sfx.chime();
+      for(let i=0;i<70;i++)S.bits.push({x:car.x,y:car.y,vx:rand(-220,220),vy:rand(-330,-40),t:rand(1,2),c:pick(MODELS)[1]});
+    }
+  }
+}
+function drop(car){
+  if(!running||paused||car.crash)return;
+  S.cars.splice(S.cars.indexOf(car),1);say(line("drop"),false,2.5);sfx.ratchet();renderFleet();store();
+}
+function buy(u){
+  const lv=S.lv[u.key],cost=u.cost[lv];
+  if(!running||paused||S.over||cost===undefined||S.bal<=cost)return;
+  audio();S.bal-=cost;S.lv[u.key]++;sfx.ratchet();sfx.coin();renderShop();
+}
+function signUp(){
+  const k=S.kid;
+  addCar(k.model,undefined,k.risk);sfx.coin();say(line("join"),false,1.8);
+  S.kid=null;renderKid();renderFleet();store();
+}
+function insure(){
+  const k=S.kid;if(!running||paused||S.talk||!k||S.cars.length>=MAPS[S.map].max)return;
+  audio();
+  if(!k.fussy)return signUp();
+  S.talk={step:0,qs:[...TALK].sort(()=>Math.random()-.5).slice(0,3)};
+  $("talk").hidden=false;ask();
+}
+function ask(){
+  const t=S.talk,[q,good,bad]=t.qs[t.step];
+  $("talkWho").textContent="Convince "+S.kid.who;
+  $("talkStep").textContent="Question "+(t.step+1)+" of 3. Get all three right.";
+  $("talkQ").textContent="“"+q+"”";
+  const opts=[[good,true],[bad,false]];if(Math.random()<.5)opts.reverse();
+  $("talkA").replaceChildren(...opts.map(([text,ok])=>{
+    const b=document.createElement("button");b.className="ans";b.textContent=text;b.onclick=()=>answer(ok);return b;
+  }));
+}
+function answer(ok){
+  if(!S.talk)return;
+  if(ok&&++S.talk.step<3){sfx.coin();ask();return}
+  $("talk").hidden=true;S.talk=null;
+  if(ok){sfx.chime();signUp();S.hype+=3}
+  else{sfx.lose();say(S.kid.who+": "+pick(["Nah. Not buying it.","Rude! I'm off.","I'm keeping my gumnuts.","That's dodgy. Bye!"]),false,2.5);S.kid=null;renderKid()}
+}
+function renderKid(){
+  const k=S.kid,max=MAPS[S.map].max;
+  $("kidText").innerHTML=k?`<b>${k.who}</b> has ${/^[AEIOU]/.test(k.model[0])?"an":"a"} <b>${k.model[0]}</b> and ${k.hint}.${k.fussy?" <b>Needs convincing.</b>":""}`:S.cars.length>=max?"Track is full. "+max+" cars is the lot.":"Waiting for a kid to walk up…";
+  $("yes").hidden=$("no").hidden=!k;$("yes").textContent=k?.fussy?"Convince":"Insure";
+}
+function renderFleet(){
+  $("fleet").replaceChildren(...S.cars.map(c=>{
+    const d=document.createElement("div");d.className=c.claims>c.earned+20?"bad":"";
+    d.innerHTML=`<i style="background:${c.col}"></i><span><b>${c.name}</b><small>Crashes ${c.crashes} · paid you ${c.earned} · cost you ${c.claims}</small></span>`;
+    const b=document.createElement("button");b.textContent="Drop";b.disabled=!!c.crash;b.onclick=()=>drop(c);d.append(b);return d;
+  }));
+  if(!S.cars.length)$("fleet").textContent="No customers. Wait for a kid to walk up.";
+}
+function renderShop(){
+  $("shop").replaceChildren(...UPG.map(u=>{
+    const lv=S.lv[u.key],cost=u.cost[lv],b=document.createElement("button");
+    b.dataset.key=u.key;b.onclick=()=>buy(u);
+    b.innerHTML=`<span>${u.name}</span><small>${u.desc[lv]}${cost===undefined?"":" → "+u.desc[lv+1].replace(/^Repairs take |^Kids /,"")}</small><small>${cost===undefined?"Fully upgraded":"Buy for "+cost+" gumnuts"}</small>`;
+    return b;
+  }));
+}
+function renderTrophies(){
+  $("trophies").replaceChildren(...TROPHIES.map(([n,name],i)=>{
+    const s=document.createElement("span");s.className="pill"+(S.got[i]?" got":"");
+    s.textContent=(S.got[i]?"🏆 ":"🔒 ")+n+": "+name;return s;
+  }));
+}
+let best=0;
+try{best=+localStorage.getItem("gumnutBest")||0}catch(e){}
+function overlay(title,body,button){
+  $("ovTitle").textContent=title;$("ovBody").innerHTML=body;$("go").textContent=button;$("overlay").hidden=false;$("go").focus();
+}
+function bankrupt(cost){
+  S.over=true;running=false;sfx.lose();$("alarm").hidden=$("bubble").hidden=true;
+  best=Math.max(best,S.peak);try{localStorage.setItem("gumnutBest",best)}catch(e){}
+  wipe();overlay("Bankrupt!",`<p>A ${cost}-gumnut claim flattened your mountain.</p><p>You traded for <b>${Math.floor(S.time)} seconds</b>, fixed <b>${S.fixed}</b> cars and peaked at <b>${S.peak}</b> gumnuts. Best ever: <b>${best}</b>.</p>`,"Restart with 40 gumnuts");
+  paint();
+}
+
+function update(dt){
+  S.time+=dt;
+  for(const c of [...S.cars]){
+    if(c.crash){
+      if(S.job?.car!==c){c.crash.left-=dt;if(c.crash.left<=0){settle(c,true);if(S.over)return}}
+    }else{
+      c.p=(c.p+c.speed*dt)%1;
+      c.pay-=dt;c.safe-=dt;
+      if(c.pay<=0){c.pay=payGap();S.bal+=PREMIUM;c.earned+=PREMIUM;sfx.coin();float(c.x,c.y-26,"+20","#1d6b47");renderFleet()}
+      /* cars wander across lanes, which is how they end up in each other's way */
+      if(Math.random()<dt*(c.risk==="wild"?1.6:.5))c.to=rand(-24,24);
+      c.lane+=(c.to-c.lane)*Math.min(1,dt*2);
+      if(S.time>10&&c.safe<=0&&Math.random()<dt*RISK[c.risk]/18)crash(c);
+    }
+    const q=trackPoint(c.p,c.lane),n=trackPoint(c.p+.004,c.lane);
+    c.x=q.x;c.y=q.y;c.a=Math.atan2(n.y-q.y,n.x-q.x);
+  }
+  if(S.time>10)for(let i=0;i<S.cars.length;i++)for(let j=i+1;j<S.cars.length;j++){
+    const a=S.cars[i],b=S.cars[j];
+    if(!a.crash&&!b.crash&&a.safe<=0&&b.safe<=0&&Math.hypot(a.x-b.x,a.y-b.y)<36){
+      if(Math.random()<.45)collide(a,b);else a.safe=b.safe=1.5;
+    }
+  }
+  /* one repairer: run to the car, work, run home */
+  if(!S.job&&S.queue.length){
+    const c=S.queue.shift();if(c.crash)S.job={car:c,work:REPAIR[S.lv.tool],click:0};
+  }
+  const to=S.job?S.job.car:booth,dx=to.x-S.me.x,dy=to.y-S.me.y,d=Math.hypot(dx,dy),step=2000*dt;
+  if(d>step){S.me.x+=dx/d*step;S.me.y+=dy/d*step}
+  else{
+    S.me.x=to.x;S.me.y=to.y;
+    if(S.job){
+      const j=S.job;j.click-=dt;
+      if(j.click<=0){sfx.ratchet();j.click=.45}
+      j.work-=dt;
+      if(j.work<=0){S.job=null;settle(j.car,false);if(S.over)return}
+    }
+  }
+  /* kids at the booth */
+  const max=MAPS[S.map].max;
+  if(S.kid){
+    S.kid.left-=dt;S.kid.x=Math.min(booth.x+75,S.kid.x+220*dt);
+    if(S.kid.left<=0){S.kid=null;renderKid()}
+  }else if(S.cars.length<max){
+    S.nextKid-=dt*(1+Math.min(S.hype,20)*.06+S.lv.bill*.55);
+    if(S.cars.length===0)S.nextKid=Math.min(S.nextKid,2);
+    if(S.nextKid<=0){
+      const unused=MODELS.filter(m=>!S.cars.some(c=>c.name===m[0]));
+      const r=Math.random(),risk=r<.35?"careful":r<.75?"normal":"wild";
+      S.kid={who:pick(KIDS),model:pick(unused.length?unused:MODELS),risk,hint:pick(HINTS[risk]),fussy:Math.random()<.45,left:12,x:-20};S.nextKid=rand(8,12);
+      renderKid();tone(880,.12,"sine",.08);tone(1175,.15,"sine",.08,.12);
+    }
+  }
+  if(S.map<2&&S.bal>=MAPS[S.map+1].at){
+    S.map++;S.queue=[];S.job=null;sfx.chime();say("New map unlocked: "+MAPS[S.map].name+"! Room for "+MAPS[S.map].max+" cars.",true,4);renderKid();store();
+  }
+  if((S.saveT+=dt)>1){S.saveT=0;store()}
+  S.peak=Math.max(S.peak,S.bal);
+  TROPHIES.forEach(([n,name],i)=>{
+    if(!S.got[i]&&S.bal>=n){S.got[i]=true;sfx.chime();renderTrophies();float(pile.x,pile.y-pile.h*.6,"🏆 "+name+"!","#7a4b00")}
+  });
+  S.hype=Math.max(0,S.hype-dt*.08);
+  if(S.bubbleT>0&&(S.bubbleT-=dt)<=0)$("bubble").hidden=true;
+  if(S.alarmT>0&&(S.alarmT-=dt)<=0)$("alarm").hidden=true;
+  for(const f of S.floats){f.t-=dt;f.y-=28*dt}
+  S.floats=S.floats.filter(f=>f.t>0);
+  for(const b of S.bits){b.t-=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=420*dt}
+  S.bits=S.bits.filter(b=>b.t>0);
+  S.shown+=(S.bal-S.shown)*Math.min(1,dt*5);
+}
+
+/* ---------- drawing ---------- */
+function ell(x,y,rx,ry,fill,a){g.beginPath();g.ellipse(x,y,rx,ry,a||0,0,7);g.fillStyle=fill;g.fill()}
+function box(x,y,w,h,r,fill,stroke){
+  g.beginPath();g.roundRect?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h);g.fillStyle=fill;g.fill();
+  if(stroke){g.strokeStyle=stroke;g.lineWidth=2.5;g.stroke()}
+}
+function text(t,x,y,size,col,halo){
+  g.font=`900 ${size}px ui-rounded,"Trebuchet MS",system-ui,sans-serif`;g.textAlign="center";g.textBaseline="middle";
+  if(halo!==false){g.lineWidth=5;g.lineJoin="round";g.strokeStyle="#fffdf2";g.strokeText(t,x,y)}
+  g.fillStyle=col;g.fillText(t,x,y);
+}
+function loop(off){g.beginPath();for(let i=0;i<=100;i++){const p=trackPoint(i/100,off);i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y)}g.closePath()}
+/* nut sprite drawn once, stamped many times */
+const nut=document.createElement("canvas");nut.width=nut.height=48;
+(()=>{const n=nut.getContext("2d");
+  const gr=n.createRadialGradient(17,20,3,24,28,22);gr.addColorStop(0,"#d5a063");gr.addColorStop(.6,"#8a5a32");gr.addColorStop(1,"#4d2f1a");
+  n.fillStyle=gr;n.beginPath();n.moveTo(7,16);n.bezierCurveTo(5,38,15,45,24,45);n.bezierCurveTo(33,45,43,38,41,16);n.fill();
+  n.fillStyle="#b9875a";n.beginPath();n.ellipse(24,16,17,8,0,0,7);n.fill();n.strokeStyle="#4d2f1a";n.lineWidth=2;n.stroke();
+  n.fillStyle="#3d2414";n.beginPath();n.ellipse(24,16,9,4,0,0,7);n.fill();
+  n.fillStyle="#6b8f4e";n.fillRect(22,1,4,9);
+})();
+function mountain(){
+  /* width and height both grow with the square root of the balance, up to 1,500 */
+  const k=Math.sqrt(Math.min(S.shown,1500)/1500),w=pile.w*(.16+.84*k),h=pile.h*(.08+.92*k),size=27;
+  if(S.shown<1)return;
+  ell(pile.x,pile.y+8,w/2+14,18+k*14,"#0002");
+  const rows=Math.max(1,Math.round(h/(size*.55)));
+  for(let r=0;r<rows;r++){
+    const f=r/rows,rw=w*(1-f*.9),n=Math.max(1,Math.round(rw/(size*.66)));
+    for(let i=0;i<n;i++){
+      const j=Math.sin(r*91.7+i*47.3),x=pile.x+(n===1?0:(i/(n-1)-.5)*(rw-size*.5))+j*4,y=pile.y-f*h+j*3;
+      g.save();g.translate(x,y);g.rotate(j*.7);g.drawImage(nut,-size/2,-size/2,size,size);g.restore();
+    }
+  }
+  text(Math.round(S.shown)+" 🌰",pile.x,pile.y+34,30,"#4d2f1a");
+}
+function scenery(){
+  const M=MAPS[S.map];g.fillStyle=M.ground;g.fillRect(0,0,W,H);
+  loop(62);g.fillStyle="#6f7b80";g.fill();
+  loop(-42);g.fillStyle=M.infield;g.fill();
+  g.strokeStyle="#fffdf2";g.lineWidth=4;g.lineCap="round";
+  loop(52);g.stroke();loop(-32);g.stroke();
+  g.setLineDash([16,18]);g.lineWidth=3;loop(10);g.stroke();g.setLineDash([]);
+  const s=trackPoint(.25,10);
+  for(let i=0;i<14;i++){g.fillStyle=(i+(i/7|0))%2?"#24382f":"#fff";g.fillRect(s.x-12+12*(i/7|0),s.y-42+12*(i%7),12,12)}
+  /* sandpit */
+  const sx=W-95,sy=H-60;
+  box(sx-85,sy-48,175,100,24,"#ecd184","#a8763e");
+  for(let i=0;i<40;i++)ell(sx-70+(i*47)%150,sy-35+(i*29)%72,2,2,"#c9a85a");
+  text("SANDPIT",sx,sy+30,13,"#8a5a32",false);
+  for(const d of decor){
+    g.save();g.translate(d.x,d.y);g.rotate(d.a);
+    if(d.leaf){g.fillStyle=d.c;g.beginPath();g.moveTo(-20*d.s,0);g.quadraticCurveTo(0,-9*d.s,22*d.s,2);g.quadraticCurveTo(0,6*d.s,-20*d.s,0);g.fill()}
+    else{g.strokeStyle="#7a5836";g.lineWidth=3;g.beginPath();g.moveTo(-18,0);g.lineTo(16,2);g.moveTo(0,1);g.lineTo(9,-9);g.stroke()}
+    g.restore();
+  }
+}
+function person(x,y,shirt,hat){
+  ell(x,y+17,13,5,"#0003");box(x-9,y-6,18,23,7,shirt,"#24382f");ell(x,y-14,10,10,"#e8b08a");ell(x,y-20,13,5,hat);
+}
+function stall(){
+  const x=booth.x,y=booth.y;
+  if(S.lv.bill){
+    const bx=x+(W<700?215:170),by=y+8;
+    g.fillStyle="#7a5836";g.fillRect(bx-48,by,6,34);g.fillRect(bx+42,by,6,34);
+    box(bx-62,by-30,124,42,6,"#ffc83d","#24382f");text("GET COVERED"+"!".repeat(S.lv.bill),bx,by-9,13,"#24382f",false);
+  }
+  box(x-55,y+4,110,42,6,"#a8763e","#24382f");
+  text("GUMNUT INSURANCE",x,y+26,10.5,"#fff",false);
+  g.fillStyle="#7a5836";g.fillRect(x-52,y-44,5,48);g.fillRect(x+47,y-44,5,48);
+  for(let i=0;i<6;i++){g.fillStyle=i%2?"#fff":"#d93a2b";g.fillRect(x-60+i*20,y-62,20,20)}
+  g.strokeStyle="#24382f";g.lineWidth=2.5;g.strokeRect(x-60,y-62,120,20);
+}
+function drawCar(c){
+  g.save();g.translate(c.x,c.y);
+  ell(2,7,27,15,"#0003");
+  const flipped=c.crash&&c.crash.tier!=="minor";
+  g.rotate(c.a+(c.crash?.tier==="minor"?.45:flipped?2.4:0));
+  for(const [wx,wy] of [[-13,-15],[13,-15],[-13,15],[13,15]])box(wx-7,wy-4,14,8,3,"#1c1c1c");
+  if(flipped){box(-23,-13,46,26,9,"#555","#24382f");box(-17,-3,34,6,2,c.col)}
+  else{
+    box(-24,-13,48,26,9,c.col,"#24382f");box(-6,-10,19,20,5,"#bfe6f5","#24382f");
+    if(c.name==="Police Cruiser"){box(-2,-8,5,8,1,"#1668d6");box(-2,0,5,8,1,"#d93a2b")}
+    if(c.name==="Mini Ute")box(-21,-9,13,18,2,"#0004");
+    ell(20,-7,3,3,"#fff6b0");ell(20,7,3,3,"#fff6b0");
+  }
+  g.restore();
+  if(!c.crash)return;
+  const t=TIERS[c.crash.tier],pulse=36+Math.sin(S.time*9)*4;
+  g.lineWidth=7;g.strokeStyle=t.col;g.beginPath();g.arc(c.x,c.y,pulse,0,7);g.stroke();
+  if(c.crash.tier==="act"){
+    const icon=c.crash.cause==="Seagull Swoop"?"🐦":c.crash.cause==="Giant Stick Fall"?"🪵":"⏳";
+    text(icon,c.x+Math.sin(S.time*6)*16,c.y-10,38,"#000",false);
+  }else text("💥",c.x+18,c.y-18,24,"#000",false);
+  const status=S.job?.car===c?"Fixing…":S.queue.includes(c)?"Next up":"TAP "+costOf(c.crash.tier)+" 🌰";
+  text(status,c.x,c.y+52,22,"#8f1d12");
+  text(c.crash.cause,c.x,c.y-52,17,"#24382f");
+}
+function paint(){
+  scenery();mountain();stall();
+  if(S.kid){person(S.kid.x,booth.y+22,S.kid.model[1],"#2f7d5b");text(S.kid.model[0]+"?",S.kid.x+10,booth.y-18,13,"#24382f")}
+  S.cars.forEach(drawCar);
+  person(S.me.x-(S.job?30:0),S.me.y+(S.job?6:-18),"#2f7d5b","#ffc83d");
+  if(S.job)text("🔧",S.me.x-10+Math.sin(S.time*25)*5,S.me.y-12,24,"#000",false);
+  for(const b of S.bits){g.fillStyle=b.c;g.fillRect(b.x,b.y,7,11)}
+  for(const f of S.floats)text(f.text,Math.max(90,Math.min(W-90,f.x)),f.y,21,f.col);
+  if(S.alarmT>0){g.strokeStyle="#d93a2bcc";g.lineWidth=18;g.strokeRect(0,0,W,H)}
+}
+function hud(){
+  $("bal").textContent=S.bal+" gumnuts";
+  $("cars").textContent=S.cars.length+"/"+MAPS[S.map].max+" insured";
+  $("hype").textContent="Hype "+Math.ceil(S.hype);
+  $("map").textContent=MAPS[S.map].name;
+  const c=urgent(),f=$("fix");
+  f.disabled=!c||!running||paused;
+  f.className=c?.crash.tier==="act"?"hot":"";
+  const label=c?`🔧 Fix ${c.name}: ${costOf(c.crash.tier)} gumnuts`:S.job?"🔧 Repairing…":"All cars rolling";
+  if(f.textContent!==label)f.textContent=label;
+  for(const b of $("shop").children){const u=UPG.find(u=>u.key===b.dataset.key);b.disabled=!running||paused||u.cost[S.lv[u.key]]===undefined||S.bal<=u.cost[S.lv[u.key]]}
+  $("yes").disabled=$("no").disabled=paused||!running;
+}
+
+/* ---------- input & loop ---------- */
+/* pointerdown, so a rebuilt label mid-press never swallows a tap on a moving target */
+cv.addEventListener("pointerdown",e=>{
+  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+  const hit=S.cars.filter(c=>c.crash).map(c=>[Math.hypot(c.x-x,c.y-y),c]).sort((a,b)=>a[0]-b[0])[0];
+  if(hit&&hit[0]<75)repair(hit[1]);
+});
+const fixUrgent=()=>{const c=urgent();if(c)repair(c)};
+$("fix").onclick=fixUrgent;
+$("yes").onclick=insure;
+$("no").onclick=()=>{S.kid=null;renderKid()};
+$("new").onclick=e=>{
+  const b=e.target;
+  if(b.dataset.sure){wipe();reset();store();delete b.dataset.sure;b.textContent="New game"}
+  else{b.dataset.sure=1;b.textContent="Tap again to erase";setTimeout(()=>{delete b.dataset.sure;b.textContent="New game"},3000)}
+};
+addEventListener("pagehide",store);
+$("mute").onclick=e=>{muted=!muted;e.target.textContent=muted?"Sound off":"Sound on";e.target.setAttribute("aria-pressed",muted);if(ac)muted?ac.suspend():ac.resume()};
+function setPause(p){
+  if(!running)return;
+  paused=p;$("pause").textContent=p?"Resume":"Pause";
+  if(ac&&!muted)p?ac.suspend():ac.resume();
+}
+$("pause").onclick=()=>setPause(!paused);
+document.addEventListener("visibilitychange",()=>{if(document.hidden){store();setPause(true)}});
+addEventListener("keydown",e=>{
+  if(!running||e.repeat)return;
+  if(e.code==="Space"&&e.target.tagName!=="BUTTON"){e.preventDefault();fixUrgent()}
+  if(e.code==="KeyY")insure();
+  if(e.code==="KeyP")setPause(!paused);
+});
+$("go").onclick=()=>{
+  audio();if(S.over)reset();save.on=true;
+  $("overlay").hidden=true;running=true;paused=false;$("pause").textContent="Pause";
+};
+let narrowNow;
+function resize(){
+  const n=$("stage").parentElement.clientWidth<652;
+  if(n!==narrowNow){narrowNow=n;$("stage").style.maxWidth="100%"}
+  layout();
+  if(S){for(const c of S.cars){const q=trackPoint(c.p,c.lane);c.x=q.x;c.y=q.y}}
+}
+addEventListener("resize",resize);
+resize();reset();resize();
+if(load()){
+  $("ovTitle").textContent="Welcome back";$("go").textContent="Keep trading";
+  $("ovBody").innerHTML=`<p>Your stand is saved: <b>${S.bal}</b> gumnuts and <b>${S.cars.length}</b> customers on the ${MAPS[S.map].name}.</p>`;
+}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(running&&!paused&&!S.talk)update(dt);
+  else if(!S.over&&!S.cars[0]?.x)update(0);
+  paint();hud();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body></html>
